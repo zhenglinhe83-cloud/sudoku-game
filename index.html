@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>数独游戏</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: #f5f5f5;
+            margin: 0;
+            padding: 20px;
+        }
+        h1 {
+            color: #333;
+        }
+        .controls {
+            margin-bottom: 20px;
+        }
+        button {
+            padding: 10px 20px;
+            margin: 0 5px;
+            font-size: 16px;
+            cursor: pointer;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        #sudoku-board {
+            display: grid;
+            grid-template-columns: repeat(9, 40px);
+            grid-template-rows: repeat(9, 40px);
+            gap: 1px;
+            background-color: #333;
+            padding: 2px;
+        }
+        .cell {
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background-color: white;
+            font-size: 18px;
+            font-weight: bold;
+        }
+        .cell.fixed {
+            background-color: #f0f0f0;
+            color: #333;
+        }
+        .cell.editable {
+            cursor: pointer;
+        }
+        .cell.editable:hover {
+            background-color: #e8f5e8;
+        }
+        .cell.error {
+            background-color: #ffebee;
+            color: #c62828;
+        }
+        .cell.selected {
+            background-color: #e3f2fd;
+        }
+        .section {
+            position: relative;
+        }
+        .section:nth-child(3n) .cell {
+            border-right: 2px solid #333;
+        }
+        .section:nth-child(n+7) .cell {
+            border-bottom: 2px solid #333;
+        }
+        #message {
+            margin-top: 20px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <h1>数独游戏</h1>
+    <div class="controls">
+        <button onclick="generatePuzzle()">生成新谜题</button>
+        <button onclick="checkSolution()">检查答案</button>
+        <button onclick="solvePuzzle()">自动求解</button>
+        <button onclick="clearBoard()">清空棋盘</button>
+    </div>
+    <div id="sudoku-board"></div>
+    <div id="message"></div>
+
+    <script>
+        let board = Array(9).fill().map(() => Array(9).fill(0));
+        let originalBoard = Array(9).fill().map(() => Array(9).fill(0));
+        let selectedCell = null;
+
+        // 初始化棋盘
+        function initBoard() {
+            const boardElement = document.getElementById('sudoku-board');
+            boardElement.innerHTML = '';
+            
+            for (let row = 0; row < 9; row++) {
+                for (let col = 0; col < 9; col++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('cell');
+                    cell.dataset.row = row;
+                    cell.dataset.col = col;
+                    
+                    if (board[row][col] !== 0) {
+                        cell.textContent = board[row][col];
+                        if (originalBoard[row][col] !== 0) {
+                            cell.classList.add('fixed');
+                        } else {
+                            cell.classList.add('editable');
+                            cell.addEventListener('click', () => selectCell(cell));
+                        }
+                    } else {
+                        cell.classList.add('editable');
+                        cell.addEventListener('click', () => selectCell(cell));
+                    }
+                    
+                    boardElement.appendChild(cell);
+                }
+            }
+        }
+
+        // 选择单元格
+        function selectCell(cell) {
+            // 清除之前的选择
+            if (selectedCell) {
+                selectedCell.classList.remove('selected');
+            }
+            // 选择新单元格
+            selectedCell = cell;
+            selectedCell.classList.add('selected');
+        }
+
+        // 处理键盘输入
+        document.addEventListener('keydown', (e) => {
+            if (!selectedCell) return;
+            
+            const row = parseInt(selectedCell.dataset.row);
+            const col = parseInt(selectedCell.dataset.col);
+            
+            if (e.key >= '1' && e.key <= '9') {
+                // 输入数字
+                const num = parseInt(e.key);
+                if (isValidMove(row, col, num)) {
+                    board[row][col] = num;
+                    selectedCell.textContent = num;
+                    selectedCell.classList.remove('error');
+                } else {
+                    selectedCell.classList.add('error');
+                }
+            } else if (e.key === 'Backspace' || e.key === 'Delete') {
+                // 清除单元格
+                board[row][col] = 0;
+                selectedCell.textContent = '';
+                selectedCell.classList.remove('error');
+            }
+        });
+
+        // 检查移动是否有效
+        function isValidMove(row, col, num) {
+            // 检查行
+            for (let i = 0; i < 9; i++) {
+                if (board[row][i] === num) return false;
+            }
+            
+            // 检查列
+            for (let i = 0; i < 9; i++) {
+                if (board[i][col] === num) return false;
+            }
+            
+            // 检查3x3宫格
+            const boxRow = Math.floor(row / 3) * 3;
+            const boxCol = Math.floor(col / 3) * 3;
+            for (let i = 0; i < 3; i++) {
+                for (let j = 0; j < 3; j++) {
+                    if (board[boxRow + i][boxCol + j] === num) return false;
+                }
+            }
+            
+            return true;
+        }
+
+        // 生成数独谜题
+        function generatePuzzle() {
+            // 生成完整的解
+            solveBoard(board);
+            
+            // 复制到原始棋盘
+            for (let row = 0; row < 9; row++) {
+                for (let col = 0; col < 9; col++) {
+                    originalBoard[row][col] = board[row][col];
+                }
+            }
+            
+            // 随机移除一些数字
+            let cellsToRemove = 45; // 难度调整
+            while (cellsToRemove > 0) {
+                const row = Math.floor(Math.random() * 9);
+                const col = Math.floor(Math.random() * 9);
+                if (board[row][col] !== 0) {
+                    board[row][col] = 0;
+                    cellsToRemove--;
+                }
+            }
+            
+            initBoard();
+            document.getElementById('message').textContent = '新谜题已生成！';
+        }
+
+        // 解数独
+        function solveBoard(board) {
+            for (let row = 0; row < 9; row++) {
+                for (let col = 0; col < 9; col++) {
+                    if (board[row][col] === 0) {
+                        const nums = shuffleArray([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+                        for (let num of nums) {
+                            if (isValidMove(row, col, num)) {
+                                board[row][col] = num;
+                                if (solveBoard(board)) {
+                                    return true;
+                                }
+                                board[row][col] = 0;
+                            }
+                        }
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        // 随机打乱数组
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        // 检查答案
+        function checkSolution() {
+            for (let row = 0; row < 9; row++) {
+                for (let col = 0; col < 9; col++) {
+                    if (board[row][col] === 0) {
+                        document.getElementById('message').textContent = '棋盘未完成！';
+                        return;
+                    }
+                    if (!isValidMove(row, col, board[row][col])) {
+                        document.getElementById('message').textContent = '答案有误！';
+                        return;
+                    }
+                }
+            }
+            document.getElementById('message').textContent = '恭喜你，答对了！';
+        }
+
+        // 自动求解
+        function solvePuzzle() {
+            // 复制原始棋盘
+            for (let row = 0; row < 9; row++) {
+                for (let col = 0; col < 9; col++) {
+                    board[row][col] = originalBoard[row][col];
+                }
+            }
+            initBoard();
+            document.getElementById('message').textContent = '谜题已解决！';
+        }
+
+        // 清空棋盘
+        function clearBoard() {
+            for (let row = 0; row < 9; row++) {
+                for (let col = 0; col < 9; col++) {
+                    if (originalBoard[row][col] === 0) {
+                        board[row][col] = 0;
+                    }
+                }
+            }
+            initBoard();
+            document.getElementById('message').textContent = '棋盘已清空！';
+        }
+
+        // 初始化
+        window.onload = function() {
+            generatePuzzle();
+        };
+    </script>
+</body>
+</html>
